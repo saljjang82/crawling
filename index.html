@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f3460">
+<title>Universal Crawler</title>
+<style>
+  :root {
+    --bg: #1a1a2e; --card: #16213e; --accent: #0f3460;
+    --hl: #e94560; --btn-go: #00b4d8; --btn-add: #7f77dd;
+    --text: #eaeaea; --muted: #8892a4; --ok: #06d6a0;
+    --warn: #ffd166; --entry: #0d1b2a; --border: #2a3a5c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, 'Segoe UI', sans-serif; min-height: 100vh; }
+
+  /* 헤더 */
+  .header { background: var(--accent); padding: 16px; text-align: center; position: sticky; top: 0; z-index: 100; }
+  .header h1 { font-size: 17px; font-weight: 700; }
+  .header p  { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+  /* 탭 */
+  .tabs { display: flex; background: var(--card); border-bottom: 1px solid var(--border); }
+  .tab  { flex: 1; padding: 12px 0; text-align: center; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; transition: all .2s; }
+  .tab.active { color: var(--btn-go); border-bottom-color: var(--btn-go); font-weight: 600; }
+
+  /* 컨텐츠 패널 */
+  .panel { display: none; padding: 14px; }
+  .panel.active { display: block; }
+
+  /* 작업 행 */
+  .job-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; position: relative; }
+  .job-card .del-btn { position: absolute; top: 8px; right: 10px; background: none; border: none; color: var(--hl); font-size: 16px; cursor: pointer; padding: 4px; }
+
+  label { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin: 8px 0 4px; }
+  label:first-child { margin-top: 0; }
+
+  select, input[type=text], input[type=number] {
+    width: 100%; background: var(--entry); border: 1px solid var(--border);
+    border-radius: 7px; padding: 10px 12px; color: var(--text);
+    font-size: 14px; outline: none; appearance: none;
+  }
+  select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238892a4' stroke-width='1.5' fill='none'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; }
+
+  .row2 { display: flex; gap: 8px; }
+  .row2 > div { flex: 1; }
+  .row2 .count-wrap { flex: 0 0 80px; }
+
+  /* 버튼 */
+  .btn { width: 100%; padding: 14px; border: none; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 6px; }
+  .btn-go   { background: var(--btn-go); color: white; }
+  .btn-add  { background: var(--btn-add); color: white; }
+  .btn-stop { background: var(--hl); color: white; }
+  .btn-save { background: var(--ok); color: #0a2a1a; }
+  .btn:active { opacity: .8; transform: scale(.98); }
+  .btn:disabled { opacity: .4; }
+
+  /* 진행 */
+  .progress-wrap { margin: 10px 0; }
+  .progress-bar  { height: 6px; background: var(--entry); border-radius: 3px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--btn-go); border-radius: 3px; width: 0; transition: width .3s; }
+  .status-txt    { font-size: 11px; color: var(--muted); margin-top: 5px; }
+
+  /* 로그 */
+  .log-box { background: var(--entry); border: 1px solid var(--border); border-radius: 8px; padding: 10px; height: 180px; overflow-y: auto; font-family: monospace; font-size: 11px; margin-top: 10px; }
+  .log-ok   { color: var(--ok); }
+  .log-err  { color: var(--hl); }
+  .log-warn { color: var(--warn); }
+  .log-info { color: var(--btn-go); }
+  .log-head { color: var(--text); font-weight: bold; }
+
+  /* 결과 탭 */
+  .result-meta { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .badge { background: var(--accent); color: var(--text); font-size: 11px; padding: 3px 8px; border-radius: 999px; }
+  .result-item { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+  .result-item .ri-title { font-size: 13px; font-weight: 600; margin-bottom: 5px; line-height: 1.4; }
+  .result-item .ri-meta  { font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+  .result-item .ri-link  { font-size: 11px; color: var(--btn-go); word-break: break-all; }
+  .result-item .ri-body  { font-size: 11px; color: var(--muted); margin-top: 5px; line-height: 1.5; border-top: 1px solid var(--border); padding-top: 5px; }
+  .no-result { text-align: center; color: var(--muted); padding: 40px 0; font-size: 14px; }
+
+  /* 설정 탭 */
+  .setting-row { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 8px; }
+  .setting-row h3 { font-size: 13px; margin-bottom: 4px; }
+  .setting-row p  { font-size: 11px; color: var(--muted); margin-bottom: 8px; line-height: 1.5; }
+
+  /* 설치 안내 */
+  .install-tip { background: var(--accent); border-radius: 8px; padding: 12px; margin-bottom: 12px; font-size: 12px; line-height: 1.6; }
+  .install-tip strong { color: var(--btn-go); }
+
+  .empty-hint { color: var(--muted); font-size: 12px; text-align: center; padding: 20px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🌐 Universal Crawler</h1>
+  <p>Reddit · 뉴스 · HackerNews · 직접 URL</p>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('search')">🔍 검색</div>
+  <div class="tab" onclick="switchTab('results')">📋 결과 <span id="result-count"></span></div>
+  <div class="tab" onclick="switchTab('settings')">⚙️ 설정</div>
+</div>
+
+<!-- ═══ 검색 패널 ═══ -->
+<div class="panel active" id="tab-search">
+
+  <div id="jobs-container"></div>
+
+  <button class="btn btn-add" onclick="addJob()">＋ 사이트 / 키워드 추가</button>
+
+  <div style="margin-top:12px;">
+    <button class="btn btn-go" id="btn-start" onclick="startCrawl()">▶ 크롤링 시작</button>
+    <button class="btn btn-stop" id="btn-stop" onclick="stopCrawl()" style="display:none;margin-top:6px;">■ 중지</button>
+  </div>
+
+  <div class="progress-wrap" id="progress-wrap" style="display:none;">
+    <div class="progress-bar"><div class="progress-fill" id="prog-fill"></div></div>
+    <div class="status-txt" id="status-txt">준비 중...</div>
+  </div>
+
+  <div class="log-box" id="log-box"></div>
+</div>
+
+<!-- ═══ 결과 패널 ═══ -->
+<div class="panel" id="tab-results">
+  <div id="result-meta-bar" class="result-meta" style="display:none;"></div>
+  <button class="btn btn-save" id="btn-save" onclick="downloadCSV()" style="display:none;margin-bottom:10px;">💾 CSV 다운로드</button>
+  <div id="results-list"><div class="no-result">아직 수집된 결과가 없습니다</div></div>
+</div>
+
+<!-- ═══ 설정 패널 ═══ -->
+<div class="panel" id="tab-settings">
+
+  <div class="install-tip">
+    <strong>💡 홈화면에 앱으로 추가하는 방법</strong><br>
+    Chrome 주소창 오른쪽 메뉴(⋮) → <strong>"홈 화면에 추가"</strong> 클릭<br>
+    → 앱 아이콘이 생성되고 전체화면으로 실행돼요!
+  </div>
+
+  <div class="setting-row">
+    <h3>🔒 프록시 설정</h3>
+    <p>회사 방화벽을 사용 중이라면 프록시 주소를 입력하세요.<br>LTE/5G 사용 시에는 비워두세요.</p>
+    <label>프록시 주소 (예: http://proxy.company.com:8080)</label>
+    <input type="text" id="proxy-input" placeholder="비워두면 직접 연결">
+    <button class="btn btn-go" style="margin-top:8px;" onclick="saveProxy()">저장</button>
+  </div>
+
+  <div class="setting-row">
+    <h3>⏱ 요청 간격</h3>
+    <p>너무 빠르면 차단될 수 있습니다. (기본: 1.5초)</p>
+    <label>초 단위</label>
+    <input type="number" id="delay-input" value="1500" min="500" max="5000" step="500">
+    <button class="btn btn-go" style="margin-top:8px;" onclick="saveDelay()">저장</button>
+  </div>
+
+  <div class="setting-row">
+    <h3>📱 이 앱 정보</h3>
+    <p>Universal Crawler v2.0<br>
+    지원: Reddit(API키필요) · Google뉴스 · Hacker News · 직접URL<br>
+    결과는 CSV로 다운로드 가능합니다.</p>
+  </div>
+</div>
+
+<script>
+// ── 상태 ──────────────────────────────────────────
+let jobs        = [];
+let results     = [];
+let isRunning   = false;
+let shouldStop  = false;
+let jobIdSeq    = 0;
+let settings    = { delay: 1500, proxy: "" };
+
+const SITE_TYPES = {
+  "🟠 Reddit":        "reddit",
+  "📰 Google 뉴스":   "google_news",
+  "🔶 Hacker News":   "hn",
+  "🌐 직접 URL":      "custom",
+};
+
+// ── 탭 전환 ──────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach((t,i)=>{
+    t.classList.toggle("active", ["search","results","settings"][i]===name);
+  });
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.getElementById("tab-"+name).classList.add("active");
+  if(name==="results") renderResults();
+}
+
+// ── 작업 행 추가/삭제 ────────────────────────────
+function addJob() {
+  const id = ++jobIdSeq;
+  jobs.push({ id, type:"reddit", target:"", keyword:"", limit:25 });
+  renderJobs();
+}
+
+function removeJob(id) {
+  jobs = jobs.filter(j => j.id !== id);
+  renderJobs();
+}
+
+function renderJobs() {
+  const c = document.getElementById("jobs-container");
+  if(jobs.length === 0) {
+    c.innerHTML = `<div class="empty-hint">위 버튼을 눌러 검색 조건을 추가하세요</div>`;
+    return;
+  }
+  c.innerHTML = jobs.map(j => `
+    <div class="job-card" id="job-${j.id}">
+      <button class="del-btn" onclick="removeJob(${j.id})">✕</button>
+      <label>사이트 유형</label>
+      <select onchange="updateJob(${j.id},'type',this.value)">
+        ${Object.entries(SITE_TYPES).map(([k,v])=>
+          `<option value="${v}" ${j.type===v?"selected":""}>${k}</option>`
+        ).join("")}
+      </select>
+      <label>${j.type==="reddit" ? "서브레딧 (예: AppleWatch, cycling)":
+               j.type==="google_news" ? "검색어 (키워드와 동일하게 두셔도 됩니다)":
+               j.type==="hn" ? "검색어 (키워드와 동일하게 두셔도 됩니다)":
+               "URL (예: https://example.com/board)"}</label>
+      <input type="text" placeholder="${
+        j.type==="reddit" ? "AppleWatch" :
+        j.type==="google_news" ? "자동 입력됨 (키워드 사용)" :
+        j.type==="hn" ? "자동 입력됨 (키워드 사용)" :
+        "https://example.com/board"
+      }" value="${j.target}"
+        onchange="updateJob(${j.id},'target',this.value)"
+        oninput="updateJob(${j.id},'target',this.value)">
+      <div class="row2">
+        <div>
+          <label>키워드</label>
+          <input type="text" placeholder="cadence sensor"
+            value="${j.keyword}"
+            onchange="updateJob(${j.id},'keyword',this.value)"
+            oninput="updateJob(${j.id},'keyword',this.value)">
+        </div>
+        <div class="count-wrap">
+          <label>갯수</label>
+          <input type="number" value="${j.limit}" min="5" max="100" step="5"
+            onchange="updateJob(${j.id},'limit',parseInt(this.value)||25)"
+            oninput="updateJob(${j.id},'limit',parseInt(this.value)||25)">
+        </div>
+      </div>
+    </div>
+  `).join("");
+}
+
+function updateJob(id, key, val) {
+  const j = jobs.find(j=>j.id===id);
+  if(j) {
+    j[key] = val;
+    if(key==="type") renderJobs();
+  }
+}
+
+// ── 로그 ─────────────────────────────────────────
+function log(msg, cls="log-info") {
+  const box = document.getElementById("log-box");
+  const ts  = new Date().toLocaleTimeString("ko-KR",{hour12:false});
+  const div = document.createElement("div");
+  div.className = cls;
+  div.textContent = `[${ts}] ${msg}`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function setProgress(pct, msg) {
+  document.getElementById("prog-fill").style.width = pct+"%";
+  document.getElementById("status-txt").textContent = msg;
+}
+
+// ── 크롤러 엔진 ──────────────────────────────────
+
+async function fetchWithTimeout(url, opts={}, ms=12000) {
+  const ctrl = new AbortController();
+  const tid  = setTimeout(()=>ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, { ...opts, signal: ctrl.signal,
+      headers: { "User-Agent":"Mozilla/5.0", ...(opts.headers||{}) }
+    });
+    clearTimeout(tid);
+    return r;
+  } catch(e) {
+    clearTimeout(tid);
+    throw e;
+  }
+}
+
+async function crawlReddit(target, keyword, limit) {
+  const subs = target.split(",").map(s=>s.trim().replace(/^r\//,"")).filter(Boolean);
+  const all  = [];
+  for(const sub of subs) {
+    if(shouldStop) break;
+    const url = `https://www.reddit.com/r/${sub}/search.json?q=${encodeURIComponent(keyword)}&sort=new&t=all&limit=${Math.min(limit,100)}&restrict_sr=true`;
+    try {
+      const r = await fetchWithTimeout(url);
+      if(!r.ok) throw new Error(`HTTP ${r.status}`);
+      const data = await r.json();
+      (data.data?.children||[]).forEach(c=>{
+        const d = c.data||{};
+        all.push({
+          사이트: `Reddit r/${sub}`, 키워드: keyword,
+          제목: d.title||"", 작성자: d.author||"",
+          추천수: d.score||0, 댓글수: d.num_comments||0,
+          작성일: new Date((d.created_utc||0)*1000).toISOString().slice(0,16).replace("T"," "),
+          URL: `https://reddit.com${d.permalink||""}`,
+          내용요약: (d.selftext||"").slice(0,200).replace(/\n/g," "),
+        });
+      });
+    } catch(e) { log(`  ⚠️ Reddit r/${sub}: ${e.message}`,"log-err"); }
+  }
+  return all;
+}
+
+async function crawlGoogleNews(keyword, limit) {
+  const q   = encodeURIComponent(keyword);
+  const url = `https://news.google.com/rss/search?q=${q}&hl=ko&gl=KR&ceid=KR:ko`;
+  try {
+    const r    = await fetchWithTimeout(url);
+    const text = await r.text();
+    const parser = new DOMParser();
+    const xml  = parser.parseFromString(text, "text/xml");
+    return Array.from(xml.querySelectorAll("item")).slice(0,limit).map(item=>{
+      const get = tag => item.querySelector(tag)?.textContent?.trim()||"";
+      return {
+        사이트: "Google 뉴스", 키워드: keyword,
+        제목: get("title"), 작성자: get("source"),
+        추천수: "-", 댓글수: "-",
+        작성일: get("pubDate").slice(0,16),
+        URL: get("link"), 내용요약: get("description").replace(/<[^>]*>/g,"").slice(0,200),
+      };
+    });
+  } catch(e) { log(`  ⚠️ Google 뉴스: ${e.message}`,"log-err"); return []; }
+}
+
+async function crawlHN(keyword, limit) {
+  const url = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(keyword)}&tags=story&hitsPerPage=${Math.min(limit,100)}`;
+  try {
+    const r    = await fetchWithTimeout(url);
+    const data = await r.json();
+    return (data.hits||[]).map(h=>({
+      사이트: "Hacker News", 키워드: keyword,
+      제목: h.title||h.story_title||"", 작성자: h.author||"",
+      추천수: h.points||0, 댓글수: h.num_comments||0,
+      작성일: (h.created_at||"").slice(0,16).replace("T"," "),
+      URL: h.url||`https://news.ycombinator.com/item?id=${h.objectID}`,
+      내용요약: (h.story_text||"").replace(/<[^>]*>/g,"").slice(0,200),
+    }));
+  } catch(e) { log(`  ⚠️ HN: ${e.message}`,"log-err"); return []; }
+}
+
+async function crawlCustom(baseUrl, keyword, limit) {
+  const tries = [
+    `${baseUrl}?q=${encodeURIComponent(keyword)}`,
+    `${baseUrl}?search=${encodeURIComponent(keyword)}`,
+    `${baseUrl}?query=${encodeURIComponent(keyword)}`,
+    baseUrl,
+  ];
+  let html = null, usedUrl = baseUrl;
+  for(const u of tries) {
+    try {
+      const r = await fetchWithTimeout(u);
+      if(r.ok) { html = await r.text(); usedUrl = u; break; }
+    } catch(e) { continue; }
+  }
+  if(!html) { log(`  ⚠️ URL 접근 실패: ${baseUrl}`,"log-err"); return []; }
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, "text/html");
+  const kw  = keyword.toLowerCase();
+  const seen = new Set();
+  const out  = [];
+
+  const selectors = ["article a","h1 a","h2 a","h3 a",".title a",".post-title a","li a","a[href]"];
+  let anchors = [];
+  for(const sel of selectors) {
+    const found = doc.querySelectorAll(sel);
+    if(found.length) { anchors = found; break; }
+  }
+
+  const origin = new URL(baseUrl).origin;
+  for(const a of anchors) {
+    if(out.length >= limit) break;
+    const text = a.textContent.trim();
+    const href = a.getAttribute("href")||"";
+    if(!text || text.length < 4 || !href || href.startsWith("javascript") || href==="#") continue;
+    const fullUrl = href.startsWith("http") ? href : origin+href;
+    if(seen.has(fullUrl)) continue;
+    seen.add(fullUrl);
+    const parentText = (a.parentElement?.textContent||"").toLowerCase();
+    if(!text.toLowerCase().includes(kw) && !parentText.includes(kw)) continue;
+    out.push({
+      사이트: origin, 키워드: keyword,
+      제목: text.slice(0,120), 작성자: "-",
+      추천수: "-", 댓글수: "-",
+      작성일: new Date().toISOString().slice(0,10),
+      URL: fullUrl, 내용요약: (a.parentElement?.textContent||"").trim().slice(0,200),
+    });
+  }
+  if(!out.length) log(`  ⚠️ '${keyword}' 포함 항목 없음 — URL/키워드 확인 필요`,"log-warn");
+  return out;
+}
+
+// ── 크롤링 메인 ──────────────────────────────────
+async function startCrawl() {
+  const valid = jobs.filter(j=>j.keyword.trim());
+  if(!valid.length) { alert("키워드를 입력해주세요."); return; }
+
+  results    = [];
+  isRunning  = true;
+  shouldStop = false;
+
+  document.getElementById("btn-start").style.display = "none";
+  document.getElementById("btn-stop").style.display  = "block";
+  document.getElementById("progress-wrap").style.display = "block";
+  document.getElementById("log-box").innerHTML = "";
+  document.getElementById("result-count").textContent = "";
+
+  log(`크롤링 시작 — ${valid.length}개 작업`, "log-head");
+
+  const seen = new Set();
+  for(let i=0; i<valid.length; i++) {
+    if(shouldStop) { log("⛔ 중지됨","log-warn"); break; }
+    const j = valid[i];
+    const target = j.target.trim() || j.keyword;
+    log(`[${i+1}/${valid.length}] ${target} ← '${j.keyword}' 수집 중...`,"log-info");
+
+    let posts = [];
+    try {
+      if(j.type==="reddit")      posts = await crawlReddit(target, j.keyword, j.limit);
+      else if(j.type==="google_news") posts = await crawlGoogleNews(j.keyword, j.limit);
+      else if(j.type==="hn")     posts = await crawlHN(j.keyword, j.limit);
+      else                       posts = await crawlCustom(target, j.keyword, j.limit);
+    } catch(e) { log(`  오류: ${e.message}`,"log-err"); }
+
+    let added = 0;
+    for(const p of posts) {
+      if(!seen.has(p.URL)) { seen.add(p.URL); results.push(p); added++; }
+    }
+    log(`  → ${added}개 수집 (누적 ${results.length}개)`,"log-ok");
+    setProgress(Math.round((i+1)/valid.length*100),
+                `[${i+1}/${valid.length}] 완료 — 누적 ${results.length}개`);
+
+    if(i < valid.length-1 && !shouldStop)
+      await new Promise(r=>setTimeout(r, settings.delay));
+  }
+
+  isRunning = false;
+  document.getElementById("btn-start").style.display = "block";
+  document.getElementById("btn-stop").style.display  = "none";
+
+  if(results.length) {
+    log(`\n✅ 완료! 총 ${results.length}개 수집`, "log-ok");
+    document.getElementById("result-count").textContent = `(${results.length})`;
+  } else {
+    log("\n⚠️ 수집된 항목이 없습니다.","log-warn");
+  }
+}
+
+function stopCrawl() {
+  shouldStop = true;
+  log("⛔ 중지 요청...","log-warn");
+}
+
+// ── 결과 렌더링 ──────────────────────────────────
+function renderResults() {
+  const bar  = document.getElementById("result-meta-bar");
+  const list = document.getElementById("results-list");
+  const btn  = document.getElementById("btn-save");
+
+  if(!results.length) {
+    bar.style.display  = "none";
+    btn.style.display  = "none";
+    list.innerHTML = `<div class="no-result">아직 수집된 결과가 없습니다</div>`;
+    return;
+  }
+
+  btn.style.display = "block";
+  bar.style.display = "flex";
+
+  const bySite = {};
+  results.forEach(r=>{ bySite[r.사이트]=(bySite[r.사이트]||0)+1; });
+  bar.innerHTML = Object.entries(bySite).map(([s,n])=>
+    `<span class="badge">${s} ${n}개</span>`).join("");
+
+  const sorted = [...results].sort((a,b)=>
+    (b.작성일||"").localeCompare(a.작성일||""));
+
+  list.innerHTML = sorted.map(r=>`
+    <div class="result-item">
+      <div class="ri-title">${escHtml(r.제목)}</div>
+      <div class="ri-meta">
+        <span>📍 ${escHtml(r.사이트)}</span>
+        <span>🔑 ${escHtml(r.키워드)}</span>
+        ${r.작성자!=="-"?`<span>👤 ${escHtml(r.작성자)}</span>`:""}
+        ${r.추천수!=="-"?`<span>👍 ${r.추천수}</span>`:""}
+        ${r.댓글수!=="-"?`<span>💬 ${r.댓글수}</span>`:""}
+        <span>📅 ${escHtml(r.작성일)}</span>
+      </div>
+      <a class="ri-link" href="${escHtml(r.URL)}" target="_blank">${escHtml(r.URL.slice(0,60))}...</a>
+      ${r.내용요약?`<div class="ri-body">${escHtml(r.내용요약)}</div>`:""}
+    </div>
+  `).join("");
+}
+
+function escHtml(s) {
+  return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+// ── CSV 다운로드 ──────────────────────────────────
+function downloadCSV() {
+  if(!results.length) return;
+  const fields = ["사이트","키워드","제목","작성자","추천수","댓글수","작성일","URL","내용요약"];
+  const rows   = [fields.join(",")];
+  const sorted = [...results].sort((a,b)=>(b.작성일||"").localeCompare(a.작성일||""));
+  sorted.forEach(r=>{
+    rows.push(fields.map(f=>`"${String(r[f]||"").replace(/"/g,'""')}"`).join(","));
+  });
+  const bom  = "\uFEFF";
+  const blob = new Blob([bom+rows.join("\n")], {type:"text/csv;charset=utf-8;"});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement("a");
+  a.href     = url;
+  a.download = `crawl_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  log("💾 CSV 다운로드 완료","log-ok");
+}
+
+// ── 설정 저장 ─────────────────────────────────────
+function saveProxy() {
+  settings.proxy = document.getElementById("proxy-input").value.trim();
+  alert("저장됐습니다.");
+}
+function saveDelay() {
+  settings.delay = parseInt(document.getElementById("delay-input").value)||1500;
+  alert(`요청 간격 ${settings.delay}ms 로 저장됐습니다.`);
+}
+
+// ── 초기화 ───────────────────────────────────────
+addJob();
+</script>
+</body>
+</html>
